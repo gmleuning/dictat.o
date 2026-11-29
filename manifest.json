@@ -1,0 +1,9 @@
+{
+  "id": "dictat",
+  "name": "dictat",
+  "version": "0.4.0",
+  "minAppVersion": "1.4.0",
+  "description": "Look words up on Wiktionary in a quiet, tunable reading view: your colours, fonts and layout, etymology timelines, CJK character boxes, audio-only pronunciation, and Naver/Forvo shortcuts.",
+  "author": "gmleuning",
+  "isDesktopOnly": false
+}
