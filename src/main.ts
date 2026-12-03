@@ -18,7 +18,7 @@ export default class DictatPlugin extends Plugin {
     await this.loadSettings();
     this.registerView(VIEW_TYPE, (leaf) => new DictatView(leaf, this));
     this.addSettingTab(new DictatSettingTab(this.app, this));
-    ensureFonts(this.settings);
+    this.loadFonts();
     this.register(removeFonts);
 
     this.addRibbonIcon("book-a", "Look up on Wiktionary", () => new LookupModal(this).open());
@@ -30,21 +30,21 @@ export default class DictatPlugin extends Plugin {
       editorCheckCallback: (checking: boolean, editor: Editor) => {
         const sel = this.selectionWord(editor);
         if (!sel) return false;
-        if (!checking) this.lookup(sel);
+        if (!checking) void this.lookup(sel);
         return true;
       }
     });
-    this.addCommand({ id: "open-view", name: "Open Wiktionary panel", callback: () => this.openView() });
+    this.addCommand({ id: "open-view", name: "Open Wiktionary panel", callback: () => void this.openView() });
 
     this.registerEvent(this.app.workspace.on("editor-menu", (menu: Menu, editor: Editor) => {
       const sel = this.selectionWord(editor);
       if (!sel) return;
       const label = sel.length > 24 ? sel.slice(0, 23) + "…" : sel;
-      menu.addItem((i) => i.setTitle(`Look up “${label}” on Wiktionary`).setIcon("book-a").onClick(() => this.lookup(sel)));
+      menu.addItem((i) => i.setTitle(`Look up “${label}” on Wiktionary`).setIcon("book-a").onClick(() => void this.lookup(sel)));
     }));
 
     // obsidian://dictat?word=…
-    this.registerObsidianProtocolHandler("dictat", (p) => { if (p.word) this.lookup(p.word); });
+    this.registerObsidianProtocolHandler("dictat", (p) => { if (p.word) void this.lookup(p.word); });
   }
 
   onunload() { /* views are detached by Obsidian; fonts removed via register() */ }
@@ -58,14 +58,18 @@ export default class DictatPlugin extends Plugin {
   async loadSettings() {
     this.settings = Object.assign({}, DEFAULTS, await this.loadData());
   }
-  private saveSoon = debounce(() => this.saveData(this.settings), 400, true);
+  private saveSoon = debounce(() => void this.saveData(this.settings), 400, true);
+
+  private loadFonts() {
+    ensureFonts(this.settings).catch((e) => console.warn("[dictat] web fonts unavailable", e));
+  }
 
   /** change settings: save, then restyle (and rebuild, when needed) every open entry */
   update(patch: Partial<DictatSettings>) {
     Object.assign(this.settings, patch);
     this.saveSoon();
     const structural = Object.keys(patch).some((k) => STRUCTURAL.includes(k as keyof DictatSettings));
-    ensureFonts(this.settings);
+    this.loadFonts();
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
       if (leaf.view instanceof DictatView) leaf.view.refresh(structural);
     }
@@ -83,13 +87,8 @@ export default class DictatPlugin extends Plugin {
     let leaf = ws.getLeavesOfType(VIEW_TYPE)[0];
     if (!leaf) { leaf = this.newLeaf(); await leaf.setViewState({ type: VIEW_TYPE, active: true }); }
     await ws.revealLeaf(leaf);
-    await this.loadIfDeferred(leaf);
+    await leaf.loadIfDeferred();
     return leaf;
-  }
-
-  private async loadIfDeferred(leaf: WorkspaceLeaf) {
-    const deferredLeaf = leaf as WorkspaceLeaf & { loadIfDeferred?: () => Promise<void> };
-    if (typeof deferredLeaf.loadIfDeferred === "function") await deferredLeaf.loadIfDeferred();
   }
 
   async lookup(target: string, fresh = false) {
@@ -100,8 +99,8 @@ export default class DictatPlugin extends Plugin {
       await leaf.setViewState({ type: VIEW_TYPE, active: true });
     }
     await ws.revealLeaf(leaf);
-    // Obsidian 1.7+ defers background tabs; make sure the real view exists
-    await this.loadIfDeferred(leaf);
+    // Obsidian defers background tabs; make sure the real view exists
+    await leaf.loadIfDeferred();
     if (leaf.view instanceof DictatView) await leaf.view.openTarget(target);
   }
 
@@ -146,7 +145,7 @@ export default class DictatPlugin extends Plugin {
       if (lp) return { kind: "page", page: lp };
     }
     let suggestions: string[] = [];
-    try { suggestions = (await this.suggest(title, 10)).filter((s) => s !== title); } catch (e) { /* offline */ }
+    try { suggestions = (await this.suggest(title, 10)).filter((s) => s !== title); } catch { /* offline */ }
     return { kind: "missing", suggestions };
   }
 }
@@ -168,13 +167,13 @@ class LookupModal extends SuggestModal<string> {
     if (!q) return [];
     if (q !== this.last) {
       this.last = q;
-      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => window.setTimeout(r, 180));
       if (q !== this.last) return [q, ...this.lastResult.filter((s) => s !== q)];
-      try { this.lastResult = await this.plugin.suggest(q); } catch (e) { this.lastResult = []; }
+      try { this.lastResult = await this.plugin.suggest(q); } catch { this.lastResult = []; }
     }
     return [q, ...this.lastResult.filter((s) => s !== q)];
   }
 
   renderSuggestion(item: string, el: HTMLElement) { el.setText(item); }
-  onChooseSuggestion(item: string) { this.plugin.lookup(item); }
+  onChooseSuggestion(item: string) { void this.plugin.lookup(item); }
 }

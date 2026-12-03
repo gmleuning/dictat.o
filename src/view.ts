@@ -20,7 +20,7 @@ export function opensHere(title: string) {
 /** "/wiki/foo#Bar" or "/w/index.php?title=foo&action=edit&redlink=1" -> { title, hash } */
 function wiktTarget(href: string): { title: string; hash: string } | null {
   let u: URL;
-  try { u = new URL(abs(href)); } catch (e) { return null; }
+  try { u = new URL(abs(href)); } catch { return null; }
   if (u.host !== "en.wiktionary.org") return null;
   let title = "";
   if (u.pathname.startsWith("/wiki/")) title = decodeURIComponent(u.pathname.slice(6));
@@ -72,7 +72,7 @@ export class DictatView extends ItemView {
     this.registerDomEvent(this.input, "keydown", (e: KeyboardEvent) => {
       if (e.key !== "Enter" || e.isComposing) return;
       const v = this.input.value.trim();
-      if (v) this.openTarget(v);
+      if (v) void this.openTarget(v);
     });
     this.root = c.createDiv({ cls: "wkc" });
     this.registerDomEvent(this.root, "click", (e) => this.onClick(e));
@@ -83,7 +83,7 @@ export class DictatView extends ItemView {
     this.addAction("refresh-cw", "Reload entry", () => {
       if (!this.title) return;
       this.plugin.cache.delete(this.title);
-      this.loadEntry(this.title, "");
+      void this.loadEntry(this.title, "");
     });
     this.applyLook();
     this.updateNav();
@@ -129,7 +129,7 @@ export class DictatView extends ItemView {
     const t = from.pop();
     if (!t) return;
     if (this.title) to.push(this.title);
-    this.loadEntry(t, "");
+    void this.loadEntry(t, "");
   }
 
   private updateNav() {
@@ -212,7 +212,7 @@ export class DictatView extends ItemView {
     const page = this.root.createDiv({ cls: "wkc-page wkc-status" });
     page.createEl("p", { text: `Couldn't reach Wiktionary (${err && err.message ? err.message : err}).` });
     const retry = page.createEl("button", { text: "Try again" });
-    retry.addEventListener("click", () => this.loadEntry(title, ""));
+    retry.addEventListener("click", () => void this.loadEntry(title, ""));
   }
 
   private onClick(e: MouseEvent) {
@@ -228,8 +228,8 @@ export class DictatView extends ItemView {
     const t = wiktTarget(href);
     if (t && opensHere(t.title)) {
       const target = t.title + (t.hash ? "#" + t.hash : "");
-      if (e.ctrlKey || e.metaKey || e.button === 1) this.plugin.lookup(target, true);
-      else this.openTarget(target);
+      if (e.ctrlKey || e.metaKey || e.button === 1) void this.plugin.lookup(target, true);
+      else void this.openTarget(target);
       return;
     }
     window.open(abs(href));

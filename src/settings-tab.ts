@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, Setting, requestUrl } from "obsidian";
+import { App, Modal, Notice, PluginSettingTab, Setting, requestUrl } from "obsidian";
 import type DictatPlugin from "./main";
 import { ACCENTS, BGS, BODY_FONTS, DEFAULTS, DictatSettings } from "./settings";
 import { contrast, effectiveBg, valid } from "./look";
@@ -136,9 +136,10 @@ export class DictatSettingTab extends PluginSettingTab {
     this.toggle(el, "naverBanner", "Hangul page with no Korean entry: show a Naver link");
 
     new Setting(el).addButton((b) => b.setButtonText("Reset to defaults").setWarning().onClick(() => {
-      if (!confirm("Reset all settings to their defaults? Your added fonts are kept.")) return;
-      this.set({ ...DEFAULTS, customFonts: this.S.customFonts || [] });
-      this.display();
+      new ConfirmModal(this.app, "Reset all settings to their defaults? Your added fonts are kept.", "Reset", () => {
+        this.set({ ...DEFAULTS, customFonts: this.S.customFonts || [] });
+        this.display();
+      }).open();
     }));
   }
 }
@@ -149,7 +150,18 @@ async function googleSpec(name: string) {
     try {
       const r = await requestUrl({ url: "https://fonts.googleapis.com/css2?family=" + spec + "&display=swap", throw: false });
       if (r.status === 200) return spec;
-    } catch (e) { return null; }
+    } catch { return null; }
   }
   return null;
+}
+
+class ConfirmModal extends Modal {
+  constructor(app: App, private message: string, private action: string, private onConfirm: () => void) { super(app); }
+  onOpen() {
+    this.contentEl.createEl("p", { text: this.message });
+    new Setting(this.contentEl)
+      .addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
+      .addButton((b) => b.setButtonText(this.action).setWarning().onClick(() => { this.close(); this.onConfirm(); }));
+  }
+  onClose() { this.contentEl.empty(); }
 }

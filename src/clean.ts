@@ -34,7 +34,7 @@ const h = (tag, attrs = {}, ...kids) => {
 /** a Wiktionary-relative URL made absolute */
 export const abs = (href) => {
   if (!href) return href;
-  try { return new URL(href, WIKT + "/wiki/").href; } catch (e) { return href; }
+  try { return new URL(href, WIKT + "/wiki/").href; } catch { return href; }
 };
 const WKC_FORVO = FORVO;
 const WKC_NAVER = NAVER;
@@ -736,7 +736,7 @@ function build(po, p: ParsedPage, S: DictatSettings): Rendered {
   // ----- quotations -----
   if (S.quoteStyle === "compact") {
     for (const cw of $$(".wkc-lang .citation-whole", po)) {
-      try { compactQuote(cw); } catch (e) { /* leave as written */ }
+      try { compactQuote(cw); } catch { /* leave as written */ }
     }
   }
 
@@ -791,7 +791,7 @@ function build(po, p: ParsedPage, S: DictatSettings): Rendered {
   if (S.naverRedLinks) {
     for (const a of $$("a.new", po)) {
       let t = null;
-      try { t = new URL(abs(a.getAttribute("href"))).searchParams.get("title"); } catch (e) { /* ignore */ }
+      try { t = new URL(abs(a.getAttribute("href"))).searchParams.get("title"); } catch { /* ignore */ }
       if (t && HANGUL_ONLY.test(t.replace(/_/g, " "))) {
         const q = t.replace(/_/g, " ");
         a.setAttribute("href", fill(WKC_NAVER, q));

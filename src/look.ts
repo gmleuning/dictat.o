@@ -1,5 +1,6 @@
 // Visual settings -> CSS variables and classes on a view's root element,
-// plus the shared Google Fonts <link>.
+// plus the shared Google web fonts.
+import { requestUrl } from "obsidian";
 import { BODY_FONTS, DictatSettings } from "./settings";
 
 const hexRe = /^#([0-9a-f]{6})$/i;
@@ -48,16 +49,60 @@ export function fontsURL(S: DictatSettings) {
   return "https://fonts.googleapis.com/css2?" + fams.map((f) => "family=" + f).join("&") + "&display=swap";
 }
 
-export function ensureFonts(S: DictatSettings) {
-  let link = document.getElementById("dictat-fonts") as HTMLLinkElement | null;
-  if (!S.webfonts) { if (link) link.remove(); return; }
-  const href = fontsURL(S);
-  if (!link) { link = document.createElement("link"); link.id = "dictat-fonts"; link.rel = "stylesheet"; document.head.appendChild(link); }
-  if (link.getAttribute("href") !== href) link.setAttribute("href", href);
+// Web fonts are registered through the FontFace API rather than a <link>:
+// the Google Fonts stylesheet is fetched, each @font-face rule becomes a FontFace,
+// and the browser downloads a face (one unicode-range slice) only when text needs it.
+let fontsWanted = "";
+let faces: FontFace[] = [];
+
+const descriptor = (block: string, name: string) => {
+  const m = new RegExp("(?:^|;)\\s*" + name + "\\s*:\\s*([^;]+)", "i").exec(block);
+  return m ? m[1].trim() : "";
+};
+function parseFaces(css: string): FontFace[] {
+  const out: FontFace[] = [];
+  for (const m of css.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
+    const block = m[1];
+    const family = descriptor(block, "font-family").replace(/^['"]|['"]$/g, "");
+    const src = descriptor(block, "src");
+    if (!family || !src) continue;
+    const d: FontFaceDescriptors = {};
+    const style = descriptor(block, "font-style"), weight = descriptor(block, "font-weight");
+    const range = descriptor(block, "unicode-range"), display = descriptor(block, "font-display");
+    if (style) d.style = style;
+    if (weight) d.weight = weight;
+    if (range) d.unicodeRange = range;
+    if (display) d.display = display as FontDisplay;
+    out.push(new FontFace(family, src, d));
+  }
+  return out;
+}
+
+export async function ensureFonts(S: DictatSettings) {
+  const href = S.webfonts ? fontsURL(S) : "";
+  if (href === fontsWanted) return;
+  fontsWanted = href;
+  if (!href) { removeFonts(); return; }
+  let css: string;
+  try {
+    // ask for the same (woff2, unicode-range sliced) stylesheet the browser itself would get
+    css = (await requestUrl({ url: href, headers: { "User-Agent": navigator.userAgent } })).text;
+  } catch (e) {
+    if (fontsWanted === href) fontsWanted = ""; // offline: try again on the next change
+    throw e;
+  }
+  if (fontsWanted !== href) return; // settings changed while fetching
+  dropFaces();
+  faces = parseFaces(css);
+  for (const f of faces) document.fonts.add(f);
+}
+function dropFaces() {
+  for (const f of faces) document.fonts.delete(f);
+  faces = [];
 }
 export function removeFonts() {
-  const link = document.getElementById("dictat-fonts");
-  if (link) link.remove();
+  dropFaces();
+  fontsWanted = "";
 }
 
 const OWN = /^wkc-(dark|theme|hant|cjk-serif|h2-\w+|hide-\w+|quotes-\w+|nyms-\w+)$/;
