@@ -52,6 +52,7 @@ export function fontsURL(S: DictatSettings) {
 // Web fonts are registered through the FontFace API rather than a <link>:
 // the Google Fonts stylesheet is fetched, each @font-face rule becomes a FontFace,
 // and the browser downloads a face (one unicode-range slice) only when text needs it.
+const FONTS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 let fontsWanted = "";
 let faces: FontFace[] = [];
 
@@ -85,8 +86,8 @@ export async function ensureFonts(S: DictatSettings) {
   if (!href) { removeFonts(); return; }
   let css: string;
   try {
-    // ask for the same (woff2, unicode-range sliced) stylesheet the browser itself would get
-    css = (await requestUrl({ url: href, headers: { "User-Agent": navigator.userAgent } })).text;
+    // a modern-browser agent gets woff2 split by unicode-range; without one Google sends whole TTFs
+    css = (await requestUrl({ url: href, headers: { "User-Agent": FONTS_UA } })).text;
   } catch (e) {
     if (fontsWanted === href) fontsWanted = ""; // offline: try again on the next change
     throw e;
